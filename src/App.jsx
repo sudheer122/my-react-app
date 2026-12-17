@@ -4,23 +4,33 @@ import { useState } from "react";
 function App() {
   const API_URL = "https://student-management-backend-5wgy.onrender.com";
 
+  // PAGE AND LOGIN STATES
   const [page, setPage] = useState("register");
   const [loggedIn, setLoggedIn] = useState(false);
   const [userName, setUserName] = useState("");
 
-  // Registration and Login fields
+  // REGISTRATION AND LOGIN
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
-  // Student fields
+  // STUDENT DETAILS
   const [students, setStudents] = useState([]);
   const [studentName, setStudentName] = useState("");
   const [studentEmail, setStudentEmail] = useState("");
   const [editId, setEditId] = useState(null);
 
+  // MESSAGES
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  // CLEAR STUDENT FORM
+  function clearStudentForm() {
+    setStudentName("");
+    setStudentEmail("");
+    setEditId(null);
+  }
 
   // USER REGISTRATION
   async function registerUser(e) {
@@ -52,7 +62,6 @@ function App() {
       setEmail("");
       setPassword("");
       setPage("login");
-
     } catch (err) {
       setError(err.message);
     }
@@ -88,20 +97,19 @@ function App() {
       setPassword("");
       setMessage("Login successful!");
 
-      getStudents();
-
+      await getStudents();
     } catch (err) {
       setError(err.message);
     }
   }
 
-  // GET STUDENTS
+  // GET ALL STUDENTS
   async function getStudents() {
     try {
       setError("");
+      setLoading(true);
 
       const response = await fetch(`${API_URL}/students`);
-
       const data = await response.json();
 
       if (!response.ok) {
@@ -109,36 +117,37 @@ function App() {
       }
 
       setStudents(data);
-
     } catch (err) {
       setError(err.message);
+    } finally {
+      setLoading(false);
     }
   }
 
   // ADD OR UPDATE STUDENT
   async function saveStudent(e) {
     e.preventDefault();
+
     setError("");
     setMessage("");
 
-    try {
-      const isEditing = editId !== null;
+    const isEditing = editId !== null;
 
-      const response = await fetch(
-        isEditing
-          ? `${API_URL}/students/${editId}`
-          : `${API_URL}/students`,
-        {
-          method: isEditing ? "PUT" : "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            name: studentName,
-            email: studentEmail
-          })
-        }
-      );
+    try {
+      const url = isEditing
+        ? `${API_URL}/students/${editId}`
+        : `${API_URL}/students`;
+
+      const response = await fetch(url, {
+        method: isEditing ? "PUT" : "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          name: studentName.trim(),
+          email: studentEmail.trim()
+        })
+      });
 
       const data = await response.json();
 
@@ -146,17 +155,18 @@ function App() {
         throw new Error(data.message || "Unable to save student");
       }
 
+      // CLEAR FORM AFTER SUCCESS
+      clearStudentForm();
+
+      // SHOW SUCCESS MESSAGE
       setMessage(
         isEditing
           ? "Student updated successfully!"
           : "Student added successfully!"
       );
 
-      setStudentName("");
-      setStudentEmail("");
-      setEditId(null);
-
-      getStudents();
+      // REFRESH STUDENT LIST
+      await getStudents();
 
     } catch (err) {
       setError(err.message);
@@ -168,7 +178,21 @@ function App() {
     setEditId(student.id);
     setStudentName(student.name);
     setStudentEmail(student.email);
+
     setMessage("");
+    setError("");
+
+    // Scroll to the form
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth"
+    });
+  }
+
+  // CANCEL EDIT
+  function cancelEdit() {
+    clearStudentForm();
+    setMessage("Edit cancelled.");
     setError("");
   }
 
@@ -179,6 +203,9 @@ function App() {
     );
 
     if (!confirmDelete) return;
+
+    setError("");
+    setMessage("");
 
     try {
       const response = await fetch(`${API_URL}/students/${id}`, {
@@ -191,8 +218,13 @@ function App() {
         throw new Error(data.message || "Unable to delete student");
       }
 
+      if (Number(editId) === Number(id)) {
+        clearStudentForm();
+      }
+
       setMessage("Student deleted successfully!");
-      getStudents();
+
+      await getStudents();
 
     } catch (err) {
       setError(err.message);
@@ -205,6 +237,7 @@ function App() {
     setPage("login");
     setUserName("");
     setStudents([]);
+    clearStudentForm();
     setMessage("You have logged out.");
     setError("");
   }
@@ -332,6 +365,7 @@ function App() {
 
       <hr />
 
+      {/* ADD OR EDIT STUDENT FORM */}
       <h2>
         {editId !== null ? "Edit Student" : "Add New Student"}
       </h2>
@@ -339,7 +373,9 @@ function App() {
       {message && <p style={styles.success}>{message}</p>}
       {error && <p style={styles.error}>{error}</p>}
 
-      <form onSubmit={saveStudent}>
+      <form onSubmit={saveStudent} style={styles.form}>
+        <label style={styles.label}>Student Name</label>
+
         <input
           style={styles.input}
           type="text"
@@ -348,6 +384,8 @@ function App() {
           onChange={(e) => setStudentName(e.target.value)}
           required
         />
+
+        <label style={styles.label}>Student Email</label>
 
         <input
           style={styles.input}
@@ -366,11 +404,7 @@ function App() {
           <button
             style={styles.secondaryButton}
             type="button"
-            onClick={() => {
-              setEditId(null);
-              setStudentName("");
-              setStudentEmail("");
-            }}
+            onClick={cancelEdit}
           >
             Cancel
           </button>
@@ -379,16 +413,25 @@ function App() {
 
       <hr />
 
+      {/* STUDENT LIST */}
       <h2>Student Details</h2>
 
       <button style={styles.button} onClick={getStudents}>
         Get Students
       </button>
 
+      {loading && <p>Loading students...</p>}
+
+      {!loading && students.length === 0 && (
+        <p>No students found.</p>
+      )}
+
       {students.map((student) => (
         <div key={student.id} style={styles.studentCard}>
           <h3>{student.name}</h3>
+
           <p>ID: {student.id}</p>
+
           <p>Email: {student.email}</p>
 
           <button
@@ -429,9 +472,21 @@ const styles = {
     fontFamily: "Arial"
   },
 
+  form: {
+    marginTop: "15px",
+    marginBottom: "20px"
+  },
+
+  label: {
+    display: "block",
+    fontWeight: "bold",
+    marginTop: "12px"
+  },
+
   input: {
     display: "block",
     width: "95%",
+    boxSizing: "border-box",
     padding: "12px",
     margin: "12px 0",
     border: "1px solid gray",
@@ -476,12 +531,15 @@ const styles = {
   },
 
   success: {
-    color: "green"
+    color: "green",
+    fontWeight: "bold"
   },
 
   error: {
-    color: "red"
+    color: "red",
+    fontWeight: "bold"
   }
 };
 
 export default App;
+
