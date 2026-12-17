@@ -2,7 +2,7 @@
 import { useState } from "react";
 
 function App() {
-  const API_URL = "http://localhost:5000";
+  const API_URL = "https://student-management-backend-5wgy.onrender.com";
 
   const [page, setPage] = useState("register");
   const [loggedIn, setLoggedIn] = useState(false);
